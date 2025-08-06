@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Attendance</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f4f7;
+      margin: 0;
+      padding: 20px;
+    }
+
+    h1, h3 {
+      text-align: center;
+      margin: 5px;
+    }
+
+    .date, .logout {
+      text-align: center;
+      font-size: 16px;
+      margin-bottom: 10px;
+    }
+
+    .counts, .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+      margin: 10px 0;
+      font-size: 18px;
+    }
+
+    .container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 15px;
+      margin-top: 20px;
+    }
+
+    .student {
+      padding: 15px 25px;
+      background: #e0e0e0;
+      border-radius: 10px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 16px;
+      font-weight: bold;
+      transition: 0.3s ease;
+      border: 2px solid transparent;
+    }
+
+    .present {
+      background-color: #c8f7c5;
+      border-color: green;
+    }
+
+    .absent {
+      background-color: #f7c5c5;
+      border-color: red;
+    }
+
+    .permission {
+      background-color: #f7f5c5;
+      border-color: orange;
+    }
+
+    button, select {
+      padding: 10px 15px;
+      font-size: 16px;
+      border: none;
+      background: #1976d2;
+      color: white;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #125aa3;
+    }
+
+    select {
+      background: white;
+      color: black;
+      border: 1px solid #ccc;
+    }
+
+    .logout {
+      margin-top: 10px;
+    }
+
+    .logout button {
+      background: crimson;
+    }
+  </style>
+</head>
+<body>
+
+  <h1 id="classTitle"></h1>
+  <h3>Regular + Lateral Students</h3>
+  <div class="date" id="currentDate"></div>
+
+  <div class="counts">
+    <div id="presentCount">✅ Present: 0</div>
+    <div id="absentCount">❌ Absent: 0</div>
+    <div id="permissionCount">🟡 Permission: 0</div>
+  </div>
+
+  <div class="actions">
+    <button onclick="saveData()">💾 Save</button>
+    <button onclick="exportCSV()">📁 Export</button>
+    <button onclick="resetAttendance()">🔄 Reset</button>
+    <button onclick="window.print()">🖨 Print</button>
+    <select id="historySelect" onchange="loadFromHistory()">
+      <option value="">📅 View Saved Dates</option>
+    </select>
+  </div>
+
+  <div class="container" id="studentContainer"></div>
+
+  <div class="logout">
+    <button onclick="logout()">🚪 Logout</button>
+  </div>
+
+  <script>
+    const container = document.getElementById('studentContainer');
+    const presentCount = document.getElementById('presentCount');
+    const absentCount = document.getElementById('absentCount');
+    const permissionCount = document.getElementById('permissionCount');
+    const currentDate = document.getElementById('currentDate');
+    const historySelect = document.getElementById('historySelect');
+
+    const facultyClass = localStorage.getItem("faculty");
+    if (!facultyClass) window.location.href = "index.html";
+
+    document.getElementById("classTitle").innerText = facultyClass + " Attendance";
+
+    const today = new Date();
+    const formattedDate = today.toLocaleDateString('en-CA'); // YYYY-MM-DD
+    currentDate.innerText = "Date: " + formattedDate;
+
+    const students = [];
+    const stateMap = new Map();
+
+    if (facultyClass === "CSE-A") {
+      for (let i = 1; i <= 25; i++) {
+        students.push("23KD1A01" + i.toString().padStart(2, '0'));
+      }
+    } else if (facultyClass === "CSE-B") {
+      for (let i = 1; i <= 25; i++) {
+        students.push("23KD1A02" + i.toString().padStart(2, '0'));
+      }
+    } else {
+      // ✅ CSE-C: Corrected custom register numbers
+      const groups = [
+        ["D3", "D9"],
+        ["E0", "E9"],
+        ["F0", "F9"],
+        ["G0", "G9"],
+        ["H0", "H9"],
+        ["I0", "I9"],
+        ["J0", "J8"]
+      ];
+
+      groups.forEach(([start, end]) => {
+        const from = parseInt(start, 36);
+        const to = parseInt(end, 36);
+        for (let i = from; i <= to; i++) {
+          const suffix = i.toString(36).toUpperCase().padStart(2, '0');
+          students.push("23KD1A05" + suffix);
+        }
+      });
+
+      for (let i = 12; i <= 17; i++) {
+        students.push("24KD5A05" + i.toString().padStart(2, '0'));
+      }
+    }
+
+    students.forEach(regNo => {
+      const div = document.createElement('div');
+      div.classList.add('student');
+      div.innerText = regNo;
+      div.dataset.clicks = "0";
+
+      div.addEventListener("click", () => {
+        let clickCount = parseInt(div.dataset.clicks) + 1;
+        if (clickCount > 3) clickCount = 1;
+        div.dataset.clicks = clickCount.toString();
+        updateState(div, clickCount);
+        updateCounts();
+      });
+
+      container.appendChild(div);
+      stateMap.set(regNo, "none");
+    });
+
+    function updateState(div, count) {
+      div.classList.remove("present", "absent", "permission");
+      const regNo = div.innerText;
+      if (count === 1) {
+        div.classList.add("present");
+        stateMap.set(regNo, "present");
+      } else if (count === 2) {
+        div.classList.add("absent");
+        stateMap.set(regNo, "absent");
+      } else if (count === 3) {
+        div.classList.add("permission");
+        stateMap.set(regNo, "permission");
+      } else {
+        stateMap.set(regNo, "none");
+      }
+    }
+
+    function updateCounts() {
+      let present = 0, absent = 0, permission = 0;
+      for (let val of stateMap.values()) {
+        if (val === "present") present++;
+        else if (val === "absent") absent++;
+        else if (val === "permission") permission++;
+      }
+      presentCount.innerText = `✅ Present: ${present}`;
+      absentCount.innerText = `❌ Absent: ${absent}`;
+      permissionCount.innerText = `🟡 Permission: ${permission}`;
+    }
+
+    function saveData() {
+      const data = {};
+      for (let [reg, status] of stateMap.entries()) {
+        data[reg] = status;
+      }
+      const key = facultyClass + "_" + formattedDate;
+      localStorage.setItem(key, JSON.stringify(data));
+      updateHistoryDropdown();
+      alert("Saved attendance for " + facultyClass + " on " + formattedDate);
+    }
+
+    function exportCSV() {
+      let csv = "Register Number,Status\n";
+      for (let [reg, status] of stateMap.entries()) {
+        csv += `${reg},${status}\n`;
+      }
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `${facultyClass}_${formattedDate}.csv`;
+      link.click();
+    }
+
+    function resetAttendance() {
+      document.querySelectorAll(".student").forEach(div => {
+        div.classList.remove("present", "absent", "permission");
+        div.dataset.clicks = "0";
+        stateMap.set(div.innerText, "none");
+      });
+      updateCounts();
+    }
+
+    function logout() {
+      localStorage.removeItem("faculty");
+      window.location.href = "index.html";
+    }
+
+    function updateHistoryDropdown() {
+      const keys = Object.keys(localStorage).filter(k => k.startsWith(facultyClass));
+      const dates = [...new Set(keys.map(k => k.replace(facultyClass + "_", "")))].sort().reverse();
+      historySelect.innerHTML = `<option value="">📅 View Saved Dates</option>`;
+      dates.forEach(date => {
+        const opt = document.createElement("option");
+        opt.value = date;
+        opt.textContent = date;
+        historySelect.appendChild(opt);
+      });
+    }
+
+    function loadFromHistory() {
+      const date = historySelect.value;
+      if (!date) return;
+      const key = facultyClass + "_" + date;
+      const data = JSON.parse(localStorage.getItem(key));
+      if (!data) return;
+
+      document.querySelectorAll(".student").forEach(div => {
+        const reg = div.innerText;
+        const status = data[reg] || "none";
+        div.classList.remove("present", "absent", "permission");
+        let clickCount = 0;
+        if (status === "present") {
+          div.classList.add("present");
+          clickCount = 1;
+        } else if (status === "absent") {
+          div.classList.add("absent");
+          clickCount = 2;
+        } else if (status === "permission") {
+          div.classList.add("permission");
+          clickCount = 3;
+        }
+        div.dataset.clicks = clickCount.toString();
+        stateMap.set(reg, status);
+      });
+      updateCounts();
+    }
+
+    updateHistoryDropdown();
+  </script>
+
+</body>
+</html>
